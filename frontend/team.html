@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Team — TaskFlow</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+<div id="shell"></div>
+<div class="main">
+  <div id="topbar"></div>
+  <div class="page">
+    <div class="ph"><div><h1>👥 Team Members</h1><p>Members across all your projects</p></div></div>
+    <!-- Project filter -->
+    <div class="card" style="margin-bottom:18px;overflow:hidden">
+      <div class="filter-bar">
+        <div class="ff"><label>Filter by Project</label>
+          <select id="fProj" class="fsel" style="min-width:220px"><option value="">All Projects (unique members)</option></select>
+        </div>
+      </div>
+    </div>
+    <div id="grid" class="mg"><div class="empty" style="grid-column:1/-1"><i class="bi bi-hourglass-split"></i>Loading…</div></div>
+  </div>
+</div>
+<script src="js/app.js"></script>
+<script>
+requireAuth();
+document.getElementById('shell').innerHTML=sidebarHTML('team');
+document.getElementById('topbar').innerHTML=topbarHTML('Team Members');
+initShell();
+let allProjects=[];
+
+(async()=>{
+  const{projects}=await api.get('/projects').catch(()=>({projects:[]}));
+  allProjects=projects||[];
+  const sel=document.getElementById('fProj');
+  allProjects.forEach(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.name;sel.appendChild(o);});
+  await renderMembers('');
+  sel.addEventListener('change',()=>renderMembers(sel.value));
+})();
+
+async function renderMembers(pid){
+  const grid=document.getElementById('grid');
+  grid.innerHTML='<div class="empty" style="grid-column:1/-1"><i class="bi bi-hourglass-split"></i>Loading…</div>';
+  try{
+    let members=[];
+    if(pid){
+      const r=await api.get(`/projects/${pid}/members`);
+      members=(r.members||[]).map(m=>({...m,projects:[allProjects.find(p=>String(p.id)===pid)?.name||'']}));
+    }else{
+      const seen={};
+      await Promise.all(allProjects.map(async p=>{
+        const r=await api.get(`/projects/${p.id}/members`).catch(()=>({members:[]}));
+        (r.members||[]).forEach(m=>{
+          if(!seen[m.id]){seen[m.id]={...m,projects:[]};}
+          if(!seen[m.id].projects.includes(p.name))seen[m.id].projects.push(p.name);
+          if(m.role==='admin')seen[m.id].role='admin';
+        });
+      }));
+      members=Object.values(seen);
+    }
+    if(!members.length){
+      grid.innerHTML='<div class="empty" style="grid-column:1/-1"><i class="bi bi-people"></i><p>No members found.<br><a href="project-detail.html" style="color:var(--accent)">Add members to a project</a></p></div>';
+      return;
+    }
+    grid.innerHTML=members.map(m=>`
+      <div class="mc">
+        <div class="m-av">${(m.name||'U')[0].toUpperCase()}</div>
+        <div class="m-name">${esc(m.name)}</div>
+        <span class="badge ${m.role==='admin'?'b-admin':'b-member'}">${m.role}</span>
+        <div class="m-email">${esc(m.email)}</div>
+        ${m.projects?.length?`<div style="margin-top:8px;line-height:1.8">${m.projects.map(pr=>`<span style="display:inline-block;background:rgba(99,102,241,.14);color:#a5b4fc;padding:2px 7px;border-radius:5px;font-size:11px;margin:2px">${esc(pr)}</span>`).join('')}</div>`:''}
+      </div>`).join('');
+  }catch(e){grid.innerHTML=`<div class="empty" style="grid-column:1/-1;color:#f87171">${esc(e.message)}</div>`;}
+}
+</script>
+</body></html>

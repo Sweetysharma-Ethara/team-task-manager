@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Project Detail — TaskFlow</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+<div id="shell"></div>
+<div class="main">
+  <div id="topbar"></div>
+  <div class="page">
+    <a href="projects.html" class="back"><i class="bi bi-arrow-left"></i>Back to Projects</a>
+    <!-- Header -->
+    <div class="card card-top" style="padding:22px;margin-bottom:18px">
+      <h1 id="pname" style="font-size:20px;font-weight:800;margin-bottom:7px">Loading…</h1>
+      <div id="pmeta" style="display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted)"></div>
+    </div>
+    <!-- Add Member (admin) -->
+    <div id="addMemSec" style="display:none;margin-bottom:18px">
+      <div class="card" style="padding:16px 18px">
+        <h3 style="font-size:13.5px;font-weight:700;margin-bottom:12px"><i class="bi bi-person-plus"></i> Add Team Member</h3>
+        <div class="row-input">
+          <input id="memEmail" type="email" placeholder="member@email.com">
+          <select id="memRole"><option value="member">Member</option><option value="admin">Admin</option></select>
+          <button class="btn btn-p" id="addMemBtn" style="padding:9px 16px;font-size:13px"><i class="bi bi-plus-lg"></i>Add</button>
+        </div>
+      </div>
+    </div>
+    <!-- Tasks -->
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+      <h2 style="font-size:16px;font-weight:700">📝 Tasks</h2>
+      <a id="addTaskBtn" href="#" class="btn btn-p" style="display:none;font-size:12.5px;padding:7px 14px"><i class="bi bi-plus-lg"></i>Add Task</a>
+    </div>
+    <div class="card card-top" style="overflow:hidden;margin-bottom:22px">
+      <div class="tw"><table>
+        <thead><tr><th>Title</th><th>Status</th><th>Priority</th><th>Assigned</th><th>Due</th><th>Actions</th></tr></thead>
+        <tbody id="tasksTb"></tbody>
+      </table></div>
+    </div>
+    <!-- Members -->
+    <h2 style="font-size:16px;font-weight:700;margin-bottom:14px">👥 Members</h2>
+    <div id="membersGrid" class="mg"></div>
+  </div>
+</div>
+<script src="js/app.js"></script>
+<script>
+requireAuth();
+document.getElementById('shell').innerHTML=sidebarHTML('projects');
+document.getElementById('topbar').innerHTML=topbarHTML('Project Detail');
+initShell();
+const pid=new URLSearchParams(location.search).get('id');
+if(!pid)location.href='projects.html';
+let myRole='member',me=getUser();
+document.getElementById('addTaskBtn').href=`task-form.html?projectId=${pid}`;
+
+async function load(){
+  try{
+    const{project,members,my_role}=await api.get(`/projects/${pid}`);
+    myRole=my_role;
+    document.querySelector('.page-title').textContent=project.name;
+    document.getElementById('pname').textContent=project.name;
+    document.getElementById('pmeta').innerHTML=`
+      <span><i class="bi bi-shield-check"></i>Your role: <strong>${my_role}</strong></span>
+      <span><i class="bi bi-calendar3"></i>${(project.created_at||'').split('T')[0]||'—'}</span>
+      ${project.description?`<span>${esc(project.description)}</span>`:''}`;
+    if(my_role==='admin'){
+      document.getElementById('addMemSec').style.display='block';
+      document.getElementById('addTaskBtn').style.display='inline-flex';
+    }
+    renderMembers(members,my_role==='admin');
+    await loadTasks();
+  }catch(e){showToast(e.message);}
+}
+
+async function loadTasks(){
+  const tb=document.getElementById('tasksTb');
+  try{
+    const{tasks}=await api.get(`/projects/${pid}/tasks`);
+    if(!tasks||!tasks.length){tb.innerHTML='<tr><td colspan="6" class="empty">No tasks yet.</td></tr>';return;}
+    tb.innerHTML=tasks.map(t=>{
+      const canEdit=myRole==='admin'||String(t.assigned_to)===String(me?.id);
+      const av=t.assigned_name?`<span style="display:flex;align-items:center;gap:6px"><span style="width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,#7c3aed,#06b6d4);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:#fff">${t.assigned_name[0].toUpperCase()}</span>${esc(t.assigned_name)}</span>`:'<span style="color:var(--dim)">—</span>';
+      return `<tr>
+        <td><strong>${esc(t.title)}</strong>${t.description?`<br><small style="color:var(--dim)">${esc(t.description)}</small>`:''}</td>
+        <td>${sBadge(t.status)}</td><td>${pBadge(t.priority)}</td><td>${av}</td>
+        <td style="color:var(--dim);font-size:12px">${t.due_date||'—'}</td>
+        <td style="white-space:nowrap">
+          ${canEdit?`<a href="task-form.html?taskId=${t.id}&projectId=${pid}" class="a-edit"><i class="bi bi-pencil-fill"></i>Edit</a>`:''}
+          ${myRole==='admin'?`<button class="a-del" onclick="delTask(${t.id})"><i class="bi bi-trash3-fill"></i>Del</button>`:''}
+        </td></tr>`;
+    }).join('');
+  }catch(e){document.getElementById('tasksTb').innerHTML=`<tr><td colspan="6" style="color:#f87171;padding:14px">${esc(e.message)}</td></tr>`;}
+}
+
+function renderMembers(members,isAdmin){
+  document.getElementById('membersGrid').innerHTML=(members||[]).map(m=>`
+    <div class="mc">
+      <div class="m-av">${(m.name||'U')[0].toUpperCase()}</div>
+      <div class="m-name">${esc(m.name)}</div>
+      <span class="badge ${m.role==='admin'?'b-admin':'b-member'}">${m.role}</span>
+      <div class="m-email">${esc(m.email)}</div>
+      ${isAdmin&&String(m.id)!==String(me?.id)?`<button onclick="remMember(${m.id})" style="margin-top:10px;font-size:11px;padding:4px 10px;background:rgba(239,68,68,.12);color:#f87171;border:1px solid rgba(239,68,68,.22);border-radius:6px;cursor:pointer">Remove</button>`:''}
+    </div>`).join('');
+}
+
+document.getElementById('addMemBtn').addEventListener('click',async()=>{
+  const email=document.getElementById('memEmail').value.trim();
+  const role=document.getElementById('memRole').value;
+  if(!email){showToast('Email required');return;}
+  try{await api.post(`/projects/${pid}/members`,{email,role});showToast('Member added!','success');document.getElementById('memEmail').value='';load();}
+  catch(e){showToast(e.message);}
+});
+
+async function delTask(id){
+  if(!confirm('Delete this task?'))return;
+  try{await api.delete(`/tasks/${id}`);showToast('Deleted','success');loadTasks();}
+  catch(e){showToast(e.message);}
+}
+async function remMember(uid){
+  if(!confirm('Remove member from project?'))return;
+  try{await api.delete(`/projects/${pid}/members/${uid}`);showToast('Removed','success');load();}
+  catch(e){showToast(e.message);}
+}
+load();
+</script>
+</body></html>

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Project Form — TaskFlow</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+<div id="shell"></div>
+<div class="main">
+  <div id="topbar"></div>
+  <div class="page">
+    <a href="projects.html" class="back"><i class="bi bi-arrow-left"></i>Back to Projects</a>
+    <div class="form-wrap">
+      <div class="form-card">
+        <div class="f-icon">💼</div>
+        <h1 id="fh">Create New Project</h1>
+        <p class="sub" id="fsub">Set up a new project for your team</p>
+        <div id="err" class="err-box"></div>
+        <form id="form" novalidate>
+          <div class="field"><label>Project Name <span style="color:#f87171">*</span></label><input id="pname" type="text" class="fi" placeholder="e.g. Website Redesign" required></div>
+          <div class="field"><label>Description</label><textarea id="pdesc" class="fi" rows="4" placeholder="Describe this project…"></textarea></div>
+          <div class="fa">
+            <button type="submit" class="btn btn-p" id="btn"><i class="bi bi-folder-plus"></i>Save Project</button>
+            <a href="projects.html" class="btn btn-g">Cancel</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="js/app.js"></script>
+<script>
+requireAuth();
+document.getElementById('shell').innerHTML=sidebarHTML('project-form');
+document.getElementById('topbar').innerHTML=topbarHTML('New Project');
+initShell();
+const editId=new URLSearchParams(location.search).get('id');
+if(editId){
+  document.getElementById('fh').textContent='Edit Project';
+  document.getElementById('fsub').textContent='Update your project details';
+  document.getElementById('btn').innerHTML='<i class="bi bi-save"></i>Update Project';
+  document.querySelector('.page-title').textContent='Edit Project';
+  api.get(`/projects/${editId}`).then(({project})=>{
+    document.getElementById('pname').value=project.name;
+    document.getElementById('pdesc').value=project.description||'';
+  }).catch(e=>showToast(e.message));
+}
+document.getElementById('form').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const err=document.getElementById('err'),btn=document.getElementById('btn');
+  const name=document.getElementById('pname').value.trim();
+  const description=document.getElementById('pdesc').value.trim();
+  err.style.display='none';
+  if(!name){err.textContent='Project name is required';err.style.display='block';return;}
+  btn.disabled=true;btn.innerHTML='<i class="bi bi-hourglass-split"></i>Saving…';
+  try{
+    if(editId){
+      await api.put(`/projects/${editId}`,{name,description});
+      showToast('Project updated!','success');
+      setTimeout(()=>location.href=`project-detail.html?id=${editId}`,700);
+    }else{
+      const{project}=await api.post('/projects',{name,description});
+      showToast('Project created!','success');
+      setTimeout(()=>location.href=`project-detail.html?id=${project.id}`,700);
+    }
+  }catch(ex){err.textContent=ex.message;err.style.display='block';btn.disabled=false;btn.innerHTML=editId?'<i class="bi bi-save"></i>Update Project':'<i class="bi bi-folder-plus"></i>Save Project';}
+});
+</script>
+</body></html>
