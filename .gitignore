@@ -1,13 +1,14 @@
 # Dependencies
+node_modules/
 backend/node_modules/
 
 # Environment
-backend/.env
 .env
+backend/.env
 
-# Database (persisted on Railway via volume)
-backend/*.db
-backend/*.db-journal
+# Database
+*.db
+*.db-journal
 
 # OS
 .DS_Store
